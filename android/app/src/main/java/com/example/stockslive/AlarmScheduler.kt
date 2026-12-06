@@ -25,12 +25,19 @@ object AlarmScheduler {
             context, id.hashCode(), intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        // 闹钟图标点开 App
+        val show = Intent(context, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            putExtra("alarm_id", id)
+        }
+        val showPi = PendingIntent.getActivity(
+            context, id.hashCode() xor 0x5A5A, show,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         try {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) {
-                am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenMs, pi)
-            } else {
-                am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenMs, pi)
-            }
+            // setAlarmClock：闹钟类专用 API，抗 Doze、到点精确唤醒，
+            // 且不需要「精确闹钟」权限（比 setExactAndAllowWhileIdle 更可靠）。
+            am.setAlarmClock(AlarmManager.AlarmClockInfo(whenMs, showPi), pi)
         } catch (_: SecurityException) {
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, whenMs, pi)
         }

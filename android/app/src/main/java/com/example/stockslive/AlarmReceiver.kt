@@ -14,25 +14,19 @@ import android.util.Log
 class AlarmReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (MainActivity.active) {
+        val id = intent.getStringExtra("id") ?: return
+        // 测试通知（id 以 test- 开头）：即使 App 在前台也真弹一条系统通知，方便验证声音；
+        // 真实提醒在前台仍交给网页自己响，避免双响。
+        val isTest = id.startsWith("test-")
+        if (MainActivity.active && !isTest) {
             Log.d("StocksLive", "app foreground, web handles the ring")
             return
         }
-        val id = intent.getStringExtra("id") ?: return
         val title = intent.getStringExtra("title")?.ifEmpty { "到点提醒" } ?: "到点提醒"
         val body = intent.getStringExtra("body") ?: ""
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
 
-        val channel = NotificationChannel(CHANNEL_ID, "到点提醒", NotificationManager.IMPORTANCE_HIGH)
-        channel.description = "日程 / 专注 / 值班到点提醒"
-        val attrs = AudioAttributes.Builder()
-            .setUsage(AudioAttributes.USAGE_ALARM)
-            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
-            .build()
-        channel.setSound(Uri.parse("android.resource://" + context.packageName + "/" + R.raw.alarm), attrs)
-        channel.enableVibration(true)
-        channel.vibrationPattern = longArrayOf(0, 400, 200, 400)
-        nm.createNotificationChannel(channel)
+        ensureChannel(nm, context)
 
         val full = Intent(context, AlarmActivity::class.java).apply {
             addFlags(
@@ -58,6 +52,7 @@ class AlarmReceiver : BroadcastReceiver() {
             .setContentIntent(pi)
             .setFullScreenIntent(pi, true)
             .setCategory(Notification.CATEGORY_ALARM)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
             .build()
 
         nm.notify(id.hashCode(), n)
@@ -67,6 +62,25 @@ class AlarmReceiver : BroadcastReceiver() {
         } catch (e: Exception) {
             Log.w("StocksLive", "无法启动响铃服务，退回一次性通知", e)
         }
+    }
+
+    private fun ensureChannel(nm: NotificationManager, context: Context) {
+        val existing = nm.getNotificationChannel(CHANNEL_ID)
+        // 通知渠道一旦创建，声音不会自动更新；若历史渠道是静音/无声音，删掉重建一次。
+        if (existing != null && existing.sound != null) return
+        if (existing != null) nm.deleteNotificationChannel(CHANNEL_ID)
+        val channel = NotificationChannel(CHANNEL_ID, "到点提醒", NotificationManager.IMPORTANCE_HIGH)
+        channel.description = "日程 / 专注 / 值班到点提醒"
+        val attrs = AudioAttributes.Builder()
+            .setUsage(AudioAttributes.USAGE_ALARM)
+            .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        channel.setSound(Uri.parse("android.resource://" + context.packageName + "/" + R.raw.alarm), attrs)
+        channel.enableVibration(true)
+        channel.vibrationPattern = longArrayOf(0, 400, 200, 400)
+        channel.enableLights(true)
+        channel.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        nm.createNotificationChannel(channel)
     }
 
     companion object {
