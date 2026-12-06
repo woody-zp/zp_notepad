@@ -1,5 +1,7 @@
 package com.example.stockslive
 
+import android.app.ActivityManager
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,14 +9,16 @@ import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.os.PowerManager
 
 class AlarmReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getStringExtra("id") ?: return
         val isTest = id.startsWith("test-")
-        // 前台：交给网页自己响铃/震动（静音就只震）；测试通知例外，前台也弹一条方便验证。
-        if (MainActivity.active && !isTest) return
+        // 只有「App 真正在前台 + 屏幕亮着 + 未锁屏」才交给网页响；
+        // 熄屏/锁屏/后台一律发通知（测试通知永远发）。
+        if (!isTest && shouldSuppress(context)) return
         val title = intent.getStringExtra("title")?.ifEmpty { "到点提醒" } ?: "到点提醒"
         val body = intent.getStringExtra("body") ?: ""
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
@@ -51,6 +55,28 @@ class AlarmReceiver : BroadcastReceiver() {
         ch.enableLights(true)
         ch.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         nm.createNotificationChannel(ch)
+    }
+
+    private fun shouldSuppress(context: Context): Boolean {
+        val pm = context.getSystemService(PowerManager::class.java)
+        val km = context.getSystemService(KeyguardManager::class.java)
+        val screenOn = pm?.isInteractive == true
+        val locked = km?.isKeyguardLocked == true
+        // 熄屏或锁屏：一定发通知（不再误判成前台）
+        if (!screenOn || locked) return false
+        return isAppForeground(context)
+    }
+
+    private fun isAppForeground(context: Context): Boolean {
+        val am = context.getSystemService(ActivityManager::class.java) ?: return false
+        val procs = am.runningAppProcesses ?: return false
+        val pkg = context.packageName
+        for (p in procs) {
+            if (p.processName == pkg) {
+                return p.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND
+            }
+        }
+        return false
     }
 
     companion object {
