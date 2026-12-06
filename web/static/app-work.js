@@ -378,6 +378,14 @@ function wkDue(t) {
   if (s.slice(0, 10) !== wkNow().slice(0, 10)) return due;
   return s > due ? s : due;
 }
+/* 只截到「日期」的任务（快记默认）没有具体时间：不参与到点提醒，也不算逾期。
+   存储上 due_at = "YYYY-MM-DD"，时间片段为空。 */
+function wkHasTime(t) {
+  return !!String((t && t.due_at) || "").slice(11, 16).trim();
+}
+function wkTaskOverdue(t) {
+  return !!(t && !t.done && wkHasTime(t) && String(wkDue(t)) < wkNow());
+}
 function wkRing(task, silent) {
   wkAlarmShow({ kind: "task", id: "t" + task.id, task,
     title: task.title,
@@ -394,11 +402,9 @@ function wkCheckTasks(windowMin = 30) {
   // 平时每 15 秒的轮询只看 30 分钟内的，避免一直弹旧账。
   // 截止线按北京时间算（原来用设备本地 Date 取，非 +8 时区会把该弹的判成过期）
   const cut = windowMin > 0 ? wkFmtMin(wkNowMs() - windowMin * 60000) : `${now.slice(0, 10)} 00:00`;
-  // 30 分钟以前就过点的
-  tasks.filter((t) => !t.done && !t.notified_at && t.due_at && wkDue(t) < cut)
-    .forEach((t) => { t.notified_at = now; api(`work/tasks/${t.id}`, { method: "PATCH", body: { notified_at: now } }).catch(() => {}); });
   if (state.wkAlarm) return;
-  const due = tasks.filter((t) => !t.done && !t.notified_at && t.due_at && wkDue(t) <= now && wkDue(t) >= cut);
+  // 只提醒「有具体时间」的任务；快记的无时间任务留在列表里，不静默标成已通知
+  const due = tasks.filter((t) => !t.done && !t.notified_at && wkHasTime(t) && wkDue(t) <= now && wkDue(t) >= cut);
   if (!due.length) return;
   const t = due.sort((a, b) => (wkDue(a) < wkDue(b) ? 1 : -1))[0];
   // 只弹最近的一条；更早到点的留着不动，等这张关掉后下一轮轮询再弹
@@ -1078,6 +1084,7 @@ function wkAlarms() {
   const t0 = wkToday();
   ((state.work && state.work.tasks) || []).forEach((t) => {
     if (t.done || !t.due_at) return;
+    if (!wkHasTime(t)) return;
     if (String(t.due_at).slice(0, 10) < t0) return;
     const w = String(wkDue(t)).slice(0, 16);
     out.push({ id: "t" + t.id, kind: "task", task: t, title: t.title, when: w,
@@ -2589,7 +2596,7 @@ async function wkLoadDayWork(day) {
   const runs = (d.focus || []);
   const taskHtml = tasks.length ? tasks.map((t) => `
       <div class="wk-day-row${t.done ? " done" : ""}"${t.id ? ` data-daytask="${t.id}"` : ""}>
-        <span class="wk-day-time">${String(t.due_at).slice(11, 16)}</span>
+        <span class="wk-day-time">${String(t.due_at).slice(11, 16) || "待安排"}</span>
         <span class="wk-day-tx">${esc(t.title)}</span>
         <span class="wk-day-meta">${esc(typeName(t.type_id))}${(t.days || []).length ? " · 重复" : ""}${t.done ? " · 已完成" : ""}</span>
       </div>`).join("") : '<div class="wk-tip">这天没有日程</div>';
@@ -2949,7 +2956,7 @@ function wkParseAt(dayTime) { return wkParse(`${String(dayTime).slice(0, 10)} ${
 function wkUpcoming() {
   const items = [];
   ((state.work && state.work.tasks) || []).forEach((t) => {
-    if (!t.done && t.due_at) {
+    if (!t.done && t.due_at && wkHasTime(t)) {
       items.push({ kind: "task", at: wkParseAt(t.due_at), title: t.title, task: t,
         sub: `${String(t.due_at).slice(11, 16)} · ${wkTypeName(t.type_id)}`, pane: "sch",
         right: String(t.due_at).slice(11, 16) });
@@ -3146,7 +3153,7 @@ function dndBestSlide() {
     };
   }
   const t1 = ((state.work && state.work.tasks) || [])
-    .filter((t) => !t.done && t.due_at)
+    .filter((t) => !t.done && t.due_at && wkHasTime(t))
     .map((t) => ({ t, at: wkParseAt(t.due_at) }))
     .filter((x) => x.at > now - DND_TASK_LATE_MS)
     .sort((a, b) => a.at - b.at)[0];
@@ -4381,7 +4388,7 @@ async function wkOvDaySheet(day, kind, q) {
   const taskBody = tasks.length
     ? tasks.map((t) => `<div class="wk-ov-drow wk-task${t.done ? " done" : ""}">
         <i class="wk-ov-dot${t.done ? " on" : ""}"></i><b>${esc(t.title)}</b>
-        <em>${String(t.due_at).slice(11, 16)} · ${esc(wkTypeName(t.type_id))}</em></div>`).join("")
+        <em>${String(t.due_at).slice(11, 16) || "待安排"} · ${esc(wkTypeName(t.type_id))}</em></div>`).join("")
     : `<div class="wk-ov-dempty">这一天没有日程</div>`;
   const shiftBody = st2
     ? `<div class="wk-ov-drow"><b>${esc(st2.name)}</b>

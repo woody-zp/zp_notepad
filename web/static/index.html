@@ -314,6 +314,16 @@ window.__bootGuard = setTimeout(function () {
       </div>
       <div class="wk-pane" id="wk-pane-sch">
         <div class="wk-monbar" id="wk-monbar"></div>
+        <div class="wk-quick" id="wk-quick">
+          <input id="wk-quick-input" maxlength="120" placeholder="想到什么就写下来…" autocomplete="off">
+          <button type="button" id="wk-quick-add" aria-label="记下">＋</button>
+        </div>
+        <div class="chips chips-row wk-status" id="wk-status">
+          <button type="button" class="chip on" data-wkstatus="all">全部</button>
+          <button type="button" class="chip" data-wkstatus="today">今天</button>
+          <button type="button" class="chip" data-wkstatus="done">已完成</button>
+          <button type="button" class="chip" data-wkstatus="overdue">待安排</button>
+        </div>
         <div class="chips chips-row wk-types" id="wk-types"></div>
         <div id="wk-list" class="wk-list"></div>
         <button type="button" class="wk-add" id="wk-add"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg><span>新建日程</span></button>

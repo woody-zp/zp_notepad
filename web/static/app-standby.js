@@ -2259,7 +2259,7 @@ function sbPeekRows(kind) {
       .filter((t) => String(t.due_at || "").slice(0, 10) === today)
       .sort((a, b) => (String(a.due_at) < String(b.due_at) ? -1 : 1));
     const open = tasks.filter((t) => !t.done);
-    open.forEach((t) => out.push(sbPeekRow(String(t.due_at).slice(11, 16), t.title || "")));
+    open.forEach((t) => out.push(sbPeekRow(String(t.due_at).slice(11, 16) || "待安排", t.title || "")));
     if (!tasks.length) out.push(`<div class="sb-peek-empty">今天没有安排</div>`);
     const doneN = tasks.length - open.length;
     if (doneN) out.push(`<div class="sb-peek-note">另有 ${doneN} 项已完成</div>`);

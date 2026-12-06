@@ -3199,6 +3199,8 @@ def _wk_roll(c, ahead: int = 35) -> None:
         if int(row["head"]) not in alive:
             c.execute("DELETE FROM work_tasks WHERE id=? AND user_id=?", (row["id"], uid()))
     for r in rules:
+        if len(str(r["due_at"] or "")) < 16:
+            continue                                  # 无具体时间的规则不铺条目，避免生成 "日期 " 这种脏数据
         days = _wk_days(r["days"])
         want = [d for d in span if not days or ((datetime.strptime(d, "%Y-%m-%d").weekday() + 1) in days)]
         have = {str(x["due_at"])[:10]: x for x in c.execute(
@@ -3230,6 +3232,8 @@ def work_add_task(type_id: int, title: str, note: str, due_at: str, days=None) -
         raise ValueError("内容不能为空")
     due_at = (due_at or "").strip()[:16]
     ds = _wk_days(days)
+    if ds and len(due_at) < 16:
+        raise ValueError("重复日程需要具体时间")
     with _lock, conn() as c:
         c.execute("INSERT INTO work_tasks(type_id,title,note,due_at,done,created_at,sort,days,head,user_id)"
                   " VALUES(?,?,?,?,0,?,0,?,0,?)",

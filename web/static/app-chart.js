@@ -1492,6 +1492,7 @@ document.addEventListener("click", (e) => {
       try {
         const sh = $("#sheet");
         if (sh && !sh.classList.contains("hidden")) return;
+        state.wkStatus = "all";
         renderWork();
         if (typeof wkSetPane === "function") wkSetPane("sch");
       } catch (err) {}
@@ -1500,6 +1501,7 @@ document.addEventListener("click", (e) => {
   }
   if (el.hasAttribute("data-caltoday")) state.wkDay = wkToday();
   else state.wkDay = "";
+  state.wkStatus = "all";
   setTimeout(() => { try { renderWork(); } catch (err) {} }, 0);
 }, true);
 
@@ -1551,26 +1553,33 @@ function renderWork() {
   if (!listBox || !chipBox) return;
   const { types, tasks } = state.work || { types: [], tasks: [] };
   const sel = state.wkType || "";
-  // 默认只看今天：日程多的时候（尤其是重复日程）不再一屏拉到月底；
-  // 点日历任意一天就切到那天；不选日子时按日历卡当前显示的那个月筛，
-  // 不再把「全部日期」整簿铺开（日历是 12 月，下面就只列 12 月的）
+  state.wkStatus = state.wkStatus || "all";
+  if (state.wkStatus === "today") {
+    state.wkCal = wkToday().slice(0, 7);
+    state.wkDay = wkToday();
+  }
   if (state.wkDay === undefined) state.wkDay = wkToday();
   const day = state.wkDay;
   const month = state.wkCal || wkToday().slice(0, 7);
   const monTasks = tasks.filter((t) => String(t.due_at || "").slice(0, 7) === month);
   const dayTasks = day ? tasks.filter((t) => String(t.due_at || "").slice(0, 10) === day) : monTasks;
-  const shown = dayTasks.filter((t) => !sel || String(t.type_id) === String(sel))
-    .slice().sort((a, b) => (a.due_at < b.due_at ? -1 : a.due_at > b.due_at ? 1 : 0));
+  // 「已完成 / 待安排」跨日期看；「全部 / 今天」按当前日历范围看
+  const globalStatus = state.wkStatus === "done" || state.wkStatus === "overdue";
+  const base = globalStatus ? tasks.slice() : (day ? dayTasks : monTasks);
+  const scoped = base.filter((t) => !sel || String(t.type_id) === String(sel));
+  let shown = scoped;
+  if (state.wkStatus === "done") shown = scoped.filter((t) => t.done);
+  else if (state.wkStatus === "overdue") shown = scoped.filter((t) => wkTaskOverdue(t));
+  shown = shown.slice().sort((a, b) => (a.due_at < b.due_at ? -1 : a.due_at > b.due_at ? 1 : 0));
   renderWkStat();
-  // 原来日历下面那条「12/01 周二 · 今天 · N 项 ｜ 整月」已并进上面那行：
-  // 日期/今天/条数都跟顶部胶囊和下面的分组、chips 重复，「整月」开关挂在胶囊右边
+  const statusBox = $("#wk-status");
+  if (statusBox) statusBox.querySelectorAll("[data-wkstatus]").forEach((b) => b.classList.toggle("on", b.dataset.wkstatus === state.wkStatus));
 
-  // 计数跟当前显示范围走：选中某一天就是那天的条数（否则「今天 0 项」旁边挂个「全部 131」很别扭），
-  // 整月视图就是当月的条数
-  const base = day ? dayTasks : monTasks;
   const cntOf = (id) => base.filter((t) => String(t.type_id) === String(id)).length;
+  const uncat = base.filter((t) => !t.type_id || String(t.type_id) === "0").length;
   chipBox.innerHTML = `<button type="button" class="chip${!sel ? " on" : ""}" data-wktype="">全部 ${base.length}</button>`
     + types.map((t) => `<button type="button" class="chip${String(sel) === String(t.id) ? " on" : ""}" data-wktype="${t.id}" data-wktlong="${t.id}">${esc(t.name)}<i class="wk-n">${cntOf(t.id)}</i></button>`).join("")
+    + (uncat ? `<button type="button" class="chip${sel === "0" ? " on" : ""}" data-wktype="0">未分类<i class="wk-n">${uncat}</i></button>` : "")
     + `<button type="button" class="chip wk-new" data-wknewtype title="管理和新建类型">类型</button>`;
 
   const groups = [];
@@ -1580,21 +1589,21 @@ function renderWork() {
     if (g && g.d === d) g.items.push(t);
     else groups.push({ d, items: [t] });
   });
-  const now = wkNow();
   const tOrder = (a, b) => (String(a.due_at || "") < String(b.due_at || "") ? -1
     : String(a.due_at || "") > String(b.due_at || "") ? 1 : 0);
   // 行模板：没做完的正常两行；做完的压成一行小字（和专注步骤的 .mini 同一套口径）
   const rowHtml = (t, mini) => {
-    const hm = esc(String(t.due_at || "").slice(11));
+    const hm = String(t.due_at || "").slice(11, 16);
+    const timeTxt = hm || "无时间";
     if (mini) return `<div class="wk-row mini done" data-wkt="${t.id}">
       <button type="button" class="wk-ck on" data-wkck="${t.id}" aria-label="标记未完成"><svg viewBox="0 0 24 24"><path d="M5.5 12.6l4.2 4.2L18.5 7.6"/></svg></button>
-      <span class="mini-t">${esc(t.title)}</span><span class="mini-hm">${hm}</span>
+      <span class="mini-t">${esc(t.title)}</span><span class="mini-hm">${esc(hm)}</span>
     </div>`;
     return `<div class="wk-row" data-wkt="${t.id}">
       <button type="button" class="wk-ck" data-wkck="${t.id}" aria-label="完成"><svg viewBox="0 0 24 24"><path d="M5.5 12.6l4.2 4.2L18.5 7.6"/></svg></button>
       <div class="wk-mid">
         <span class="wk-t">${esc(t.title)}</span>
-        <span class="wk-m">${hm} · ${esc(wkTypeName(t.type_id))}${t.note ? ` · ${esc(t.note)}` : ""}${wkRepeatLabel(wkRuleDays(t)) ? " · " + esc(wkRepeatLabel(wkRuleDays(t))) : ""}${t.due_at && t.due_at < now ? ' <i class="wk-late">已过</i>' : ""}</span>
+        <span class="wk-m">${esc(timeTxt)} · ${esc(wkTypeName(t.type_id))}${t.note ? ` · ${esc(t.note)}` : ""}${wkRepeatLabel(wkRuleDays(t)) ? " · " + esc(wkRepeatLabel(wkRuleDays(t))) : ""}${wkTaskOverdue(t) ? ' <i class="wk-wait">待安排</i>' : ""}</span>
       </div>
       <span class="wk-chev" aria-hidden="true">›</span>
     </div>`;
@@ -1602,18 +1611,23 @@ function renderWork() {
   listBox.innerHTML = groups.length ? groups.map((g) => {
     const dl = daysUntil(g.d);
     const name = dl === "今天" || dl === "明天" ? dl : bjWeekday(g.d);
+    const doneView = state.wkStatus === "done";
     // 先看还有哪些没做，做完的沉到最后、压成一行；一天超过 5 项就收进一段可滑动区
     // （滚动条沿用全局的无色透明款，只占位置不画条）
     const pend = g.items.filter((t) => !t.done).sort(tOrder);
     const done = g.items.filter((t) => t.done).sort(tOrder);
-    const rows = pend.map((t) => rowHtml(t, false)).join("") + done.map((t) => rowHtml(t, true)).join("");
+    const rows = doneView ? done.map((t) => rowHtml(t, true)).join("")
+      : pend.map((t) => rowHtml(t, false)).join("") + done.map((t) => rowHtml(t, true)).join("");
     const cls = g.items.length > 5 ? " wk-glist wk-gscroll" : " wk-glist";
     return `<div class="wk-group">
       <div class="wk-ghead"><span class="${dl === "今天" ? "now" : ""}">${esc(name)}</span>
         <span>${esc(g.d.slice(5))}</span><b class="wk-gn">${g.items.length} 项</b></div>
       <div class="${cls.trim()}">${rows}</div>
     </div>`;
-  }).join("") : `<div class="wk-empty">${!types.length ? "先建一个工作类型（比如「开发」「运营」），再往里加日程"
+  }).join("") : `<div class="wk-empty">${
+    state.wkStatus === "done" ? "还没有完成的事，勾掉一件就会出现在这里"
+    : state.wkStatus === "overdue" ? "没有待安排的，挺好"
+    : !types.length ? "写一句就好，或者点下面的「新建日程」"
     : day ? `${day.slice(5).replace("-", "/")} 这天没有日程，点「整月」看当月别的日子` : `${Number(month.slice(5))} 月还没有日程，点下面的「新建日程」或翻月看别的月份`}</div>`;
 
   // 超过 5 项的那一段：把窗口高度卡在「正好 5 行」上，不要在行中间切断；
@@ -1669,7 +1683,9 @@ function renderWork() {
       const id = b.dataset.wkck;
       const t = (state.work.tasks || []).find((x) => String(x.id) === id);
       if (!t) return;
-      toggleWorkTask(t);
+      b.classList.add("wk-pop");
+      try { navigator.vibrate && navigator.vibrate(12); } catch (err) {}
+      setTimeout(() => toggleWorkTask(t), 150);
     };
   });
   listBox.querySelectorAll("[data-wkt]").forEach((r) => {
@@ -1679,6 +1695,52 @@ function renderWork() {
     };
   });
 }
+
+/* 一行快记：默认记到当前选中日期，无具体时间、未分类，不触发到点提醒 */
+async function wkQuickAdd() {
+  const inp = $("#wk-quick-input");
+  if (!inp) return;
+  const title = (inp.value || "").trim();
+  if (!title) { inp.focus(); return; }
+  const day = (state.wkDay && String(state.wkDay).slice(0, 10)) || wkToday();
+  inp.value = "";
+  state.wkStatus = "all";
+  state.wkDay = day;
+  state.wkCal = day.slice(0, 7);
+  try {
+    await api("work/tasks", { method: "POST", idempotent: true,
+      body: { type_id: 0, title, note: "", due_at: day, days: [] } }, 15000);
+    toast("已记下");
+    await loadWork(true);
+  } catch (e) {
+    inp.value = title;
+    toast(e.message || "没记上，再试一次");
+  }
+  inp.focus();
+}
+(function bindWorkQuick() {
+  const btn = $("#wk-quick-add");
+  const inp = $("#wk-quick-input");
+  if (btn) btn.onclick = wkQuickAdd;
+  if (inp) inp.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); wkQuickAdd(); }
+  });
+})();
+(function bindWorkStatus() {
+  const box = $("#wk-status");
+  if (!box) return;
+  box.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-wkstatus]");
+    if (!b) return;
+    const s = b.dataset.wkstatus;
+    state.wkStatus = s;
+    if (s === "today") {
+      state.wkCal = wkToday().slice(0, 7);
+      state.wkDay = wkToday();
+    }
+    renderWork();
+  });
+})();
 
 async function toggleWorkTask(t) {
   const done = t.done ? 0 : 1;
@@ -1694,12 +1756,13 @@ async function toggleWorkTask(t) {
     toast("保存失败");
     return;
   }
+  if (done) toast("搞定");
   loadWork(true).catch(() => {});
 }
 
 /* 统一时间控件：原生 time input，42 高，等宽数字，整块可点（与添加班次同一版） */
 function wkTimeField(id, value, cls) {
-  const v = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value || "")) ? String(value).slice(0, 5) : "09:00";
+  const v = /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value || "")) ? String(value).slice(0, 5) : "";
   return `<input class="wk-tf${cls ? " " + cls : ""}" type="time"${id ? ` id="${id}"` : ""} value="${v}" step="60">`;
 }
 
@@ -1712,13 +1775,13 @@ function wkNextSlot() {
 
 function openWorkTaskEditor(t) {
   const types = (state.work && state.work.types) || [];
-  if (!types.length) { toast("先建一个工作类型"); openWorkTypeEditor(null); return; }
   const slot = wkNextSlot();
   const dftDay = (state.wkDay || "").slice(0, 10) || slot.day;
   const dftTime = dftDay === slot.day ? slot.time : "09:00";
-  const cur = t || { type_id: state.wkType || types[0].id, title: "", note: "", due_at: `${dftDay} ${dftTime}` };
+  const cur = t || { type_id: state.wkType || (types[0] && types[0].id) || 0, title: "", note: "", due_at: `${dftDay} ${dftTime}` };
   const day = String(cur.due_at || "").slice(0, 10) || slot.day;
-  const time = String(cur.due_at || "").slice(11, 16) || slot.time;
+  const rawTime = String(cur.due_at || "").slice(11, 16);
+  const time = t ? rawTime : (rawTime || slot.time);
   const hh0 = time.slice(0, 2), mm0 = time.slice(3, 5);
   const opts = (n, curV) => Array.from({ length: n }, (_, i) => wkPad(i))
     .map((v) => `<option value="${v}"${v === curV ? " selected" : ""}>${v}</option>`).join("");
@@ -1726,11 +1789,14 @@ function openWorkTaskEditor(t) {
     <div class="wk-form">
     <div class="field"><label>工作类型</label>
       <div class="chips chips-row wk-pick" id="wk-pick">${types.map((x) => `<button type="button" class="chip${String(cur.type_id) === String(x.id) ? " on" : ""}" data-pick="${x.id}">${esc(x.name)}</button>`).join("")}
+        <button type="button" class="chip${!cur.type_id || String(cur.type_id) === "0" ? " on" : ""}" data-pick="0">未分类</button>
         <button type="button" class="chip wk-new" data-picknew>＋ 新类型</button></div></div>
     <div class="field"><label for="wk-e-title">内容</label><input id="wk-e-title" maxlength="120" placeholder="例如：写周报 / 需求评审" value="${esc(t ? cur.title : "")}"></div>
     <div class="wk-when">
       <div class="field"><label>日期</label>${datePickHtml("wk-e-day", day, { full: true, label: "日期", weekday: true })}</div>
-      <div class="field"><label>时间</label>${wkTimeField("wk-e-time", time)}</div>
+      <div class="field"><label>时间<i class="wk-opt">可留空</i></label>
+        <div class="wk-time-row">${wkTimeField("wk-e-time", time)}<button type="button" class="chip" id="wk-e-notime">无时间</button></div>
+      </div>
     </div>
     <div class="field"><label>重复<i class="wk-opt">可选 · 按周几重复，省得一天天加</i></label>
       <div class="chips chips-row wk-pick" id="wk-e-rep">
@@ -1742,7 +1808,7 @@ function openWorkTaskEditor(t) {
       <div class="chips chips-row wk-pick" id="wk-e-week" style="display:none"></div>
     </div>
     <div class="field"><label for="wk-e-note">备注<i class="wk-opt">可选</i></label><input id="wk-e-note" maxlength="200" placeholder="地点、准备事项…" value="${esc(t ? cur.note || "" : "")}"></div>
-    <div class="wk-tip">到点会响铃并震动</div>
+    <div class="wk-tip">有具体时间才会到点提醒；无时间只留在列表里</div>
     <div class="sheet-actions"><button class="btn primary" id="wk-e-save">保存</button>${t ? '<button class="btn danger" id="wk-e-del">删除</button>' : ""}</div>
     </div>`);
   let typeId = cur.type_id;
@@ -1754,6 +1820,8 @@ function openWorkTaskEditor(t) {
   });
   const pickNew = $("#wk-pick [data-picknew]");
   if (pickNew) pickNew.onclick = () => { closeSheet(); openWorkTypeEditor(null); };
+  const noTime = $("#wk-e-notime");
+  if (noTime) noTime.onclick = () => { const el = $("#wk-e-time"); if (el) el.value = ""; };
 
   // 重复：空数组 = 不重复；[1,2,3,4,5] = 工作日；[6,7] = 休息日；其余 = 自定义
   // 重复日程的子条目 days 是空的，规则在 head 指向的规则行上——从那里读，否则会显示成「每天」，
@@ -1795,10 +1863,11 @@ function openWorkTaskEditor(t) {
   save.onclick = async () => {
     const title = ($("#wk-e-title").value || "").trim();
     const d = $("#wk-e-day").value;
-    const hm = String($("#wk-e-time").value || "").slice(0, 5) || "09:00";
+    const hm = String($("#wk-e-time").value || "").slice(0, 5);
     if (!title) return toast("内容不能为空");
     if (!d) return toast("选个日期");
-    const due_at = `${d} ${hm}`;
+    if (days.length && !hm) return toast("重复日程需要具体时间");
+    const due_at = hm ? `${d} ${hm}` : d;
     save.disabled = true; save.textContent = "保存中…";
     try {
       if (t) {

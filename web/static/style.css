@@ -4905,3 +4905,22 @@ html[data-sb="still"] #sb .sb-big i{visibility:visible}
 .acc-head{display:flex;align-items:center;gap:12px;padding:2px 2px 14px}
 
 .ai-mine{margin:0 0 10px;font-size:12px;line-height:1.6;color:var(--muted)}
+
+/* ---- 工作 · 安排增量：一行快记 / 状态筛选 / 完成反馈 / 无时间 ---- */
+.wk-quick{display:flex;align-items:center;gap:8px;background:var(--card);border-radius:14px;
+  box-shadow:var(--shadow);padding:6px 8px 6px 12px;margin:10px 0 8px}
+.wk-quick input{flex:1;min-width:0;border:none;outline:none;background:transparent;color:var(--text);
+  font-size:14px;padding:8px 2px;font-family:inherit}
+.wk-quick input::placeholder{color:var(--muted)}
+.wk-quick button{width:32px;height:32px;border-radius:50%;border:none;background:var(--blue);color:var(--card);
+  font-size:19px;line-height:1;display:grid;place-items:center;cursor:pointer;flex:none}
+.wk-quick button:active{transform:scale(.92)}
+:root[data-theme="dark"] .wk-quick button{color:#111}
+.wk-status{margin:2px 0 8px}
+.wk-status .chip{font-size:12px;padding:4px 11px}
+.wk-time-row{display:flex;align-items:center;gap:8px}
+.wk-time-row .wk-tf{flex:1}
+.wk-ck.wk-pop{animation:wkCkPop .24s cubic-bezier(.2,1.4,.4,1)}
+@keyframes wkCkPop{0%{transform:scale(.7)}60%{transform:scale(1.18)}100%{transform:scale(1)}}
+.wk-wait{font-style:normal;color:var(--muted);background:rgba(120,120,128,.12);border-radius:5px;
+  padding:1px 5px;font-size:10px;margin-left:4px}

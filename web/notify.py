@@ -82,7 +82,7 @@ def due_tasks(now: datetime, horizon_min: int) -> list[dict]:
                " THEN snooze_at ELSE due_at END")
         rows = c.execute(
             "SELECT id, title, note, due_at, snooze_at, done FROM work_tasks "
-            f"WHERE done = 0 AND user_id=? AND {eff} >= ? AND {eff} <= ? ORDER BY due_at",
+            f"WHERE done = 0 AND user_id=? AND length({eff}) >= 16 AND {eff} >= ? AND {eff} <= ? ORDER BY due_at",
             (store.uid(), lo, hi),
         ).fetchall()
     except sqlite3.Error as e:
