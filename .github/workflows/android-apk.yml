@@ -37,13 +37,12 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Accept licenses and install SDK packages
+      - name: Accept Android licenses (use preinstalled SDK)
         run: |
-          yes | sdkmanager --licenses || true
-          sdkmanager --install "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+          SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
+          echo "ANDROID SDK = $SDK"
+          SM="$(find "$SDK" -name sdkmanager -type f 2>/dev/null | head -n 1)"
+          if [ -n "$SM" ]; then yes | "$SM" --licenses >/dev/null 2>&1 || true; fi
 
       - name: Make gradlew executable
         working-directory: android
