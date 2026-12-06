@@ -18,6 +18,12 @@ web/.pytest_cache/
 web/.ruff_cache/
 web/static/shots/*.png
 
+# ---- Android ----
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+
 # ---- 工具与本地配置 ----
 tools/node_modules/
 tools/__pycache__/
