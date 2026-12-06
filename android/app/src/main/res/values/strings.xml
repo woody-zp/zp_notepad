@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">黄杨</string>
+    <string name="server_title">服务器地址</string>
+    <string name="server_hint">填电脑的局域网地址，手机与电脑需在同一 Wi-Fi。例如 http://192.168.1.20:8099/</string>
+    <string name="server_save">保存并加载</string>
+    <string name="cancel">取消</string>
+    <string name="reload">刷新</string>
+    <string name="test_ring">试听铃声</string>
+    <string name="bridge_status">桥接状态</string>
+    <string name="alarm_kind">到点提醒</string>
+    <string name="alarm_snooze">10 分钟后再提醒</string>
+    <string name="alarm_dismiss">知道了</string>
+    <string name="retry">重试</string>
+    <string name="load_failed">加载失败</string>
+    <string name="load_failed_hint">连不上服务器。请确认：服务用 --host 0.0.0.0 启动、手机和电脑在同一 Wi-Fi、Windows 防火墙已放行该端口。</string>
+</resources>
