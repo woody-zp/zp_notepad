@@ -10,15 +10,18 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.os.PowerManager
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class AlarmReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val id = intent.getStringExtra("id") ?: return
         val isTest = id.startsWith("test-")
-        // 只有「App 真正在前台 + 屏幕亮着 + 未锁屏」才交给网页响；
-        // 熄屏/锁屏/后台一律发通知（测试通知永远发）。
-        if (!isTest && shouldSuppress(context)) return
+        val suppressed = !isTest && shouldSuppress(context)
+        logFire(context, (if (suppressed) "抑制 " else "触发 ") + id)
+        if (suppressed) return
         val title = intent.getStringExtra("title")?.ifEmpty { "到点提醒" } ?: "到点提醒"
         val body = intent.getStringExtra("body") ?: ""
         val nm = context.getSystemService(NotificationManager::class.java) ?: return
@@ -57,14 +60,13 @@ class AlarmReceiver : BroadcastReceiver() {
         nm.createNotificationChannel(ch)
     }
 
+    /** 只有「App 的 Activity 处于 resumed」且「屏幕亮、未锁屏」且「系统判定前台」时，才交给网页响。 */
     private fun shouldSuppress(context: Context): Boolean {
         val pm = context.getSystemService(PowerManager::class.java)
         val km = context.getSystemService(KeyguardManager::class.java)
-        val screenOn = pm?.isInteractive == true
-        val locked = km?.isKeyguardLocked == true
-        // 熄屏或锁屏：一定发通知（不再误判成前台）
-        if (!screenOn || locked) return false
-        return isAppForeground(context)
+        if (pm?.isInteractive != true) return false          // 熄屏一律发通知
+        if (km?.isKeyguardLocked == true) return false       // 锁屏一律发通知
+        return MainActivity.active && isAppForeground(context)
     }
 
     private fun isAppForeground(context: Context): Boolean {
@@ -77,6 +79,17 @@ class AlarmReceiver : BroadcastReceiver() {
             }
         }
         return false
+    }
+
+    private fun logFire(context: Context, text: String) {
+        try {
+            val sp = context.getSharedPreferences("stockslive", Context.MODE_PRIVATE)
+            val ts = SimpleDateFormat("MM-dd HH:mm:ss", Locale.getDefault()).format(Date())
+            val old = sp.getString("fire_log", "") ?: ""
+            val arr = (old.split("\n").filter { it.isNotBlank() } + "$ts  $text").takeLast(40)
+            sp.edit().putString("fire_log", arr.joinToString("\n")).apply()
+        } catch (_: Exception) {
+        }
     }
 
     companion object {

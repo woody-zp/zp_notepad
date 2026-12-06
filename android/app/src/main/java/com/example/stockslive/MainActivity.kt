@@ -3,6 +3,7 @@ package com.example.stockslive
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
+import android.app.AlarmManager
 import android.app.AlertDialog
 import android.app.Notification
 import android.app.NotificationChannel
@@ -546,7 +547,11 @@ class MainActivity : Activity() {
         val arr = try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
         val df = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
         val sb = StringBuilder()
-        sb.append("当前：").append(df.format(Date())).append("  ·  共 ").append(arr.length()).append(" 条\n\n")
+        sb.append("当前：").append(df.format(Date())).append("  ·  共 ").append(arr.length()).append(" 条\n")
+        val am = getSystemService(AlarmManager::class.java)
+        val next = try { am?.nextAlarmClock } catch (_: Exception) { null }
+        sb.append("系统下一个闹钟：")
+            .append(next?.triggerTime?.let { df.format(Date(it)) } ?: "无").append("\n\n")
         if (arr.length() == 0) sb.append("（系统里没有已排的提醒）\n")
         for (i in 0 until arr.length()) {
             val o = arr.optJSONObject(i) ?: continue
@@ -562,6 +567,22 @@ class MainActivity : Activity() {
         val sv = ScrollView(this).apply { addView(tv) }
         AlertDialog.Builder(this)
             .setTitle("已排闹钟清单")
+            .setView(sv)
+            .setPositiveButton("好", null)
+            .show()
+    }
+
+    private fun showFireLog() {
+        val raw = prefs.getString("fire_log", "") ?: ""
+        val text = if (raw.isBlank()) "（还没有触发记录：说明闹钟到点没被系统触发）" else raw
+        val tv = TextView(this).apply {
+            this.text = text
+            setPadding(48, 32, 48, 32)
+            textSize = 13f
+        }
+        val sv = ScrollView(this).apply { addView(tv) }
+        AlertDialog.Builder(this)
+            .setTitle("闹钟触发记录")
             .setView(sv)
             .setPositiveButton("好", null)
             .show()
@@ -600,6 +621,7 @@ class MainActivity : Activity() {
         menu.add(0, 5, 4, "发送测试通知")
         menu.add(0, 6, 5, "8秒测试闹钟")
         menu.add(0, 7, 6, "已排闹钟清单")
+        menu.add(0, 8, 7, "触发记录")
         return true
     }
 
@@ -612,6 +634,7 @@ class MainActivity : Activity() {
             5 -> testNativeNotification()
             6 -> scheduleNativeAlarm()
             7 -> showScheduledAlarms()
+            8 -> showFireLog()
             else -> return super.onOptionsItemSelected(item)
         }
         return true
