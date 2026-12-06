@@ -22,10 +22,12 @@ import android.media.Ringtone
 import android.media.RingtoneManager
 import android.media.ToneGenerator
 import android.net.Uri
+import android.provider.Settings
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
@@ -143,6 +145,7 @@ class MainActivity : Activity() {
 
         pendingAlarmId = intent?.getStringExtra("alarm_id")
         requestNotificationPermission()
+        ensureBatteryExemption(false)
 
         if (Build.VERSION.SDK_INT >= 34) {
             val nm = getSystemService(NotificationManager::class.java)
@@ -588,6 +591,49 @@ class MainActivity : Activity() {
             .show()
     }
 
+    private fun ensureBatteryExemption(force: Boolean) {
+        val pm = getSystemService(PowerManager::class.java) ?: return
+        if (pm.isIgnoringBatteryOptimizations(packageName)) return
+        if (!force && prefs.getBoolean("asked_battery", false)) return
+        prefs.edit().putBoolean("asked_battery", true).apply()
+        try {
+            startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:$packageName")))
+        } catch (_: Exception) {
+            try {
+                startActivity(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            } catch (_: Exception) {
+            }
+        }
+    }
+
+    private fun openAppDetails() {
+        try {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.parse("package:$packageName")))
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun showBgGuide() {
+        val items = arrayOf(
+            "忽略电池优化（省电白名单，重要）",
+            "打开通知设置（允许通知/横幅/锁屏）",
+            "打开应用详情（自启动/权限）"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("后台提醒权限引导")
+            .setItems(items) { _, i ->
+                when (i) {
+                    0 -> ensureBatteryExemption(true)
+                    1 -> openNotificationSettings()
+                    2 -> openAppDetails()
+                }
+            }
+            .setNegativeButton("关闭", null)
+            .show()
+    }
+
     private fun showBridgeStatus() {
         val js = "(function(){try{return JSON.stringify({" +
             "android: typeof window.AndroidNative," +
@@ -622,6 +668,7 @@ class MainActivity : Activity() {
         menu.add(0, 6, 5, "8秒测试闹钟")
         menu.add(0, 7, 6, "已排闹钟清单")
         menu.add(0, 8, 7, "触发记录")
+        menu.add(0, 9, 8, "后台权限引导")
         return true
     }
 
@@ -635,6 +682,7 @@ class MainActivity : Activity() {
             6 -> scheduleNativeAlarm()
             7 -> showScheduledAlarms()
             8 -> showFireLog()
+            9 -> showBgGuide()
             else -> return super.onOptionsItemSelected(item)
         }
         return true
