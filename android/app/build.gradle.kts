@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.stockslive"
         minSdk = 26
         targetSdk = 34
-        versionCode = 6
-        versionName = "0.0.11-r6"
+        versionCode = 7
+        versionName = "0.0.11-r7"
         val url = (project.findProperty("stockslive.url") as String?) ?: "http://192.168.1.100:8099/"
         buildConfigField("String", "DEFAULT_URL", "\"$url\"")
     }

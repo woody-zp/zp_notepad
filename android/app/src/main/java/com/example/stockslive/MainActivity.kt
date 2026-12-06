@@ -42,11 +42,14 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.EditText
+import android.widget.ScrollView
+import android.widget.TextView
 import android.widget.Toast
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONTokener
 import java.text.SimpleDateFormat
+import java.util.Date
 import java.util.Locale
 
 class MainActivity : Activity() {
@@ -396,8 +399,12 @@ class MainActivity : Activity() {
     }
 
     private fun parseWhen(s: String): Long? = try {
-        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).apply { isLenient = false }
-            .parse(s.take(16))?.time
+        // 网页传过来的是「北京时间的墙钟字符串」，这里固定按 Asia/Shanghai 解析，
+        // 避免手机时区不是 +8 时排到错误的时刻。
+        SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.US).apply {
+            isLenient = false
+            timeZone = java.util.TimeZone.getTimeZone("Asia/Shanghai")
+        }.parse(s.take(16))?.time
     } catch (_: Exception) {
         null
     }
@@ -534,6 +541,32 @@ class MainActivity : Activity() {
         Toast.makeText(this, "8 秒后触发，可锁屏等待", Toast.LENGTH_LONG).show()
     }
 
+    private fun showScheduledAlarms() {
+        val raw = prefs.getString("scheduled_json", "[]") ?: "[]"
+        val arr = try { JSONArray(raw) } catch (_: Exception) { JSONArray() }
+        val df = SimpleDateFormat("MM-dd HH:mm", Locale.getDefault())
+        val sb = StringBuilder()
+        sb.append("当前：").append(df.format(Date())).append("  ·  共 ").append(arr.length()).append(" 条\n\n")
+        if (arr.length() == 0) sb.append("（系统里没有已排的提醒）\n")
+        for (i in 0 until arr.length()) {
+            val o = arr.optJSONObject(i) ?: continue
+            sb.append("• ").append(o.optString("title")).append("\n   ")
+                .append(df.format(Date(o.optLong("when"))))
+                .append("   id=").append(o.optString("id")).append("\n")
+        }
+        val tv = TextView(this).apply {
+            text = sb.toString()
+            setPadding(48, 32, 48, 32)
+            textSize = 14f
+        }
+        val sv = ScrollView(this).apply { addView(tv) }
+        AlertDialog.Builder(this)
+            .setTitle("已排闹钟清单")
+            .setView(sv)
+            .setPositiveButton("好", null)
+            .show()
+    }
+
     private fun showBridgeStatus() {
         val js = "(function(){try{return JSON.stringify({" +
             "android: typeof window.AndroidNative," +
@@ -566,6 +599,7 @@ class MainActivity : Activity() {
         menu.add(0, 4, 3, R.string.bridge_status)
         menu.add(0, 5, 4, "发送测试通知")
         menu.add(0, 6, 5, "8秒测试闹钟")
+        menu.add(0, 7, 6, "已排闹钟清单")
         return true
     }
 
@@ -577,6 +611,7 @@ class MainActivity : Activity() {
             4 -> showBridgeStatus()
             5 -> testNativeNotification()
             6 -> scheduleNativeAlarm()
+            7 -> showScheduledAlarms()
             else -> return super.onOptionsItemSelected(item)
         }
         return true
