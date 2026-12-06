@@ -4,7 +4,10 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.Notification
+import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.SharedPreferences
@@ -482,6 +485,55 @@ class MainActivity : Activity() {
         mainHandler.postDelayed({ stopRing() }, 3000)
     }
 
+    private fun ensureNotifChannel(nm: NotificationManager) {
+        if (nm.getNotificationChannel("wk-reminder") != null) return
+        val ch = NotificationChannel("wk-reminder", "到点提醒", NotificationManager.IMPORTANCE_HIGH)
+        ch.description = "日程 / 专注 / 值班到点提醒（后台仅通知）"
+        ch.enableVibration(true)
+        ch.vibrationPattern = longArrayOf(0, 400, 200, 400)
+        ch.enableLights(true)
+        ch.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        nm.createNotificationChannel(ch)
+    }
+
+    private fun testNativeNotification() {
+        val nm = getSystemService(NotificationManager::class.java)
+        if (nm == null) {
+            Toast.makeText(this, "无法获取通知服务", Toast.LENGTH_LONG).show()
+            return
+        }
+        val enabled = nm.areNotificationsEnabled() && (
+            Build.VERSION.SDK_INT < 33 ||
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+            )
+        if (!enabled) {
+            Toast.makeText(this, "通知被关闭，请开启通知权限后再试", Toast.LENGTH_LONG).show()
+            openNotificationSettings()
+            return
+        }
+        ensureNotifChannel(nm)
+        val pi = PendingIntent.getActivity(this, 90001, Intent(this, MainActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        }, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val n = Notification.Builder(this, "wk-reminder")
+            .setSmallIcon(R.drawable.ic_stat_alarm)
+            .setContentTitle("测试通知")
+            .setContentText("看到这条，说明通知通道正常")
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .setCategory(Notification.CATEGORY_REMINDER)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .build()
+        nm.notify(90001, n)
+        Toast.makeText(this, "已发送一条测试通知（看通知栏）", Toast.LENGTH_LONG).show()
+    }
+
+    private fun scheduleNativeAlarm() {
+        AlarmScheduler.schedule(this, "test-native-" + System.currentTimeMillis(),
+            "测试闹钟", "8 秒后触发的本地通知", System.currentTimeMillis() + 8000)
+        Toast.makeText(this, "8 秒后触发，可锁屏等待", Toast.LENGTH_LONG).show()
+    }
+
     private fun showBridgeStatus() {
         val js = "(function(){try{return JSON.stringify({" +
             "android: typeof window.AndroidNative," +
@@ -512,6 +564,8 @@ class MainActivity : Activity() {
         menu.add(0, 2, 1, R.string.reload)
         menu.add(0, 3, 2, R.string.test_ring)
         menu.add(0, 4, 3, R.string.bridge_status)
+        menu.add(0, 5, 4, "发送测试通知")
+        menu.add(0, 6, 5, "8秒测试闹钟")
         return true
     }
 
@@ -521,6 +575,8 @@ class MainActivity : Activity() {
             2 -> web.reload()
             3 -> testRing()
             4 -> showBridgeStatus()
+            5 -> testNativeNotification()
+            6 -> scheduleNativeAlarm()
             else -> return super.onOptionsItemSelected(item)
         }
         return true
